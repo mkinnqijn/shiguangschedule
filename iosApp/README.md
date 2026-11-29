@@ -4,14 +4,14 @@
 
 ## 构建
 
-在 GitHub Actions 运行 `iOS port validation`。顺序为 Swift 快照测试、真机 arm64 构建和打包、iOS Simulator 构建、Kotlin Simulator 测试、Simulator 启动检查和 Android 回归。真机 CI 使用 Debug 配置，适用于个人侧载验证。Runner 使用 macOS arm64、Xcode 26.4.1、JDK 21 和仓库的 Gradle Wrapper 9.7.1。Kotlin 2.4.0 和 AGP 9.3.1 来自个人分支。[Kotlin 兼容性表](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)
+在 GitHub Actions 运行 `iOS port validation`。顺序为 Swift 快照测试、真机 arm64 构建和打包、iOS Simulator 构建、Kotlin Simulator 测试、简体中文 Simulator 启动检查和 Android 回归。真机 CI 使用 Debug 配置，适用于个人侧载验证。Runner 使用 macOS arm64、Xcode 26.4.1、JDK 21 和仓库的 Gradle Wrapper 9.7.1。Kotlin 2.4.0 和 AGP 9.3.1 来自个人分支。[Kotlin 兼容性表](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)
 
 CI 在 `ios-device-builds` 中发布 IPA，在 `ios-simulator-builds` 中发布 Simulator ZIP 和截图。
 
 | 文件 | 用途 |
 |---|---|
 | `schedule-iphonesimulator.zip` | Simulator 主应用与 WidgetKit 扩展 |
-| `simulator-launch.png` | 启动检查时的 Simulator 截图 |
+| `simulator-launch-zh-Hans.png` | 简体中文课表页的 Simulator 启动截图 |
 | `schedule-full-unsigned.ipa` | 主应用与 WidgetKit 扩展。部署时需要为两个 Bundle ID 签名，两个描述文件需授权同一 App Group |
 | `schedule-sideloadly-free-unsigned.ipa` | 免费侧载主应用包，包含数据迁移、课表、日历与本地通知。该包没有主屏幕小组件 |
 

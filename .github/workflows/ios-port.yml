@@ -68,7 +68,7 @@ jobs:
             -configuration Debug -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/schedule-device" \
             -resultBundlePath "$RUNNER_TEMP/schedule-device.xcresult" \
-            CODE_SIGNING_ALLOWED=NO build
+            CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO build
 
       - name: Package full and free-sideload device outputs
         run: |
@@ -98,14 +98,14 @@ jobs:
       - name: Run common and iOS Kotlin tests on the simulator
         run: bash gradlew :shared:iosSimulatorArm64Test --no-parallel --max-workers=2 --console=plain
 
-      - name: Launch the simulator app
+      - name: Launch the simulator app in Simplified Chinese
         run: |
           device="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; ds=json.load(sys.stdin)["devices"]; print(next(d["udid"] for key, devs in ds.items() if "iOS-" in key for d in devs if d["name"].startswith("iPhone")))')"
           xcrun simctl boot "$device" || xcrun simctl list devices booted | grep -F "$device"
           xcrun simctl bootstatus "$device" -b
           app="$RUNNER_TEMP/schedule-simulator/Build/Products/Debug-iphonesimulator/shiguangschedule.app"
           xcrun simctl install "$device" "$app"
-          launch="$(xcrun simctl launch "$device" com.mkinnqijn.shiguangschedule)"
+          launch="$(xcrun simctl launch "$device" com.mkinnqijn.shiguangschedule -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN)"
           echo "$launch"
           pid="$(awk -F ': ' '$1 == "com.mkinnqijn.shiguangschedule" { print $2 }' <<< "$launch")"
           test "$pid" -gt 0
@@ -114,7 +114,7 @@ jobs:
             xcrun simctl spawn "$device" log show --last 2m --predicate 'process == "shiguangschedule"' || true
             exit 1
           fi
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/schedule-outputs/simulator-launch.png"
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/schedule-outputs/simulator-launch-zh-Hans.png"
 
       - uses: actions/upload-artifact@v4
         if: always()
