@@ -35,6 +35,19 @@ jobs:
           xcrun simctl list devices available
           xcrun --sdk iphonesimulator --show-sdk-version
 
+      - name: Run Swift widget snapshot and timeline tests
+        run: |
+          swiftc iosApp/ShiguangWidgets/WidgetData.swift iosApp/Tests/WidgetSnapshotTests.swift \
+            -o "$RUNNER_TEMP/widget-snapshot-tests"
+          "$RUNNER_TEMP/widget-snapshot-tests"
+
+      - name: Install Android SDK required by this branch
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platforms;android-37.0 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+
       - name: Load the offline school adapter catalog used by the Android release
         env:
           WAREHOUSE: https://github.com/XingHeYuZhuan/shiguang_warehouse.git
@@ -64,12 +77,6 @@ jobs:
 
       - name: Run common and iOS Kotlin tests on the simulator
         run: bash gradlew :shared:iosSimulatorArm64Test --no-parallel --max-workers=2 --console=plain
-
-      - name: Run Swift widget snapshot and timeline tests
-        run: |
-          swiftc iosApp/ShiguangWidgets/WidgetData.swift iosApp/Tests/WidgetSnapshotTests.swift \
-            -o "$RUNNER_TEMP/widget-snapshot-tests"
-          "$RUNNER_TEMP/widget-snapshot-tests"
 
       - name: Launch the simulator app
         run: |
@@ -134,7 +141,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Install Android SDK required by this branch
-        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platforms;android-37.0 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: 'false'
 
       - name: Run shared and Android tests and assemble Debug
         run: |
