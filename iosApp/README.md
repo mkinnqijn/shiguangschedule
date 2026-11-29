@@ -4,9 +4,9 @@
 
 ## 构建
 
-在 GitHub Actions 运行 `iOS port validation`。顺序为 Swift 快照测试、iOS Simulator 构建、Kotlin Simulator 测试、Simulator 启动检查、真机 arm64 构建和 Android 回归。Runner 使用 macOS arm64、Xcode 26.4.1、JDK 21 和仓库的 Gradle Wrapper 9.7.1。Kotlin 2.4.0 和 AGP 9.3.1 来自个人分支。[Kotlin 兼容性表](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)
+在 GitHub Actions 运行 `iOS port validation`。顺序为 Swift 快照测试、真机 arm64 构建和打包、iOS Simulator 构建、Kotlin Simulator 测试、Simulator 启动检查和 Android 回归。真机 CI 使用 Debug 配置，适用于个人侧载验证。Runner 使用 macOS arm64、Xcode 26.4.1、JDK 21 和仓库的 Gradle Wrapper 9.7.1。Kotlin 2.4.0 和 AGP 9.3.1 来自个人分支。[Kotlin 兼容性表](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)
 
-正常完成的 CI 将在 `ios-builds` 中发布：
+CI 在 `ios-device-builds` 中发布 IPA，在 `ios-simulator-builds` 中发布 Simulator ZIP 和截图。
 
 | 文件 | 用途 |
 |---|---|
@@ -19,7 +19,7 @@
 
 ## Windows 免费侧载
 
-1. 从生成该提交的 Actions 运行下载 `ios-builds`，解压后用 Sideloadly 打开 `schedule-sideloadly-free-unsigned.ipa`。
+1. 从生成该提交的 Actions 运行下载 `ios-device-builds`，解压后用 Sideloadly 打开 `schedule-sideloadly-free-unsigned.ipa`。
 2. 通过 USB 连接 iPhone 并信任电脑。在 Sideloadly 选择 iPhone，用自己的免费 Apple ID 本地签名，启用自动续签。iOS 16 或更高版本需启用「设置 → 隐私与安全性 → 开发者模式」。如 iPhone 提示信任开发者，在「设置 → 通用 → VPN 与设备管理」完成信任。
 3. 首次用 USB 配对后可使用 Wi-Fi 续签。让 Windows 上的 Sideloadly Daemon 在有效期内通过 USB 或同一局域网发现设备。后续更新保持同一个 Apple ID 和最终 Bundle ID，避免 iPhone 把更新识别为另一个应用。免费描述文件的有效期为 7 天。[Sideloadly 官方 FAQ](https://sideloadly.io/faq) · [Apple 个人团队说明](https://developer.apple.com/help/account/basics/about-your-developer-account/)
 
