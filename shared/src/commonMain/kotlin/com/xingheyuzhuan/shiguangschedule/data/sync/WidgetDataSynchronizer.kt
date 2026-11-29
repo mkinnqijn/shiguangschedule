@@ -40,6 +40,7 @@ import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
+import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -53,10 +54,11 @@ class WidgetDataSynchronizer(
     private val appSettingsRepository: AppSettingsRepository,
     private val courseTableRepository: CourseTableRepository,
     private val timeScheduleRepository: TimeScheduleRepository,
-    private val widgetRepository: WidgetRepository
+    private val widgetRepository: WidgetRepository,
+    @Named("WidgetCacheDays") widgetCacheDays: Int? = null
 ) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val widgetSyncDays = 7 // 每次同步未来 7 天的数据
+    private val widgetSyncDays = widgetCacheDays ?: 7
     private val isStarted = MutableStateFlow(false)
 
     // 内部通道：用于向各平台分发“数据同步完成”的通知信号

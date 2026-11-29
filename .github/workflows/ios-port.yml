@@ -1,0 +1,151 @@
+name: iOS port validation
+
+on:
+  push:
+    branches: [codex/ios-port-personal-android]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-port-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Check Xcode and simulator SDK
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          xcrun simctl list devices available
+          xcrun --sdk iphonesimulator --show-sdk-version
+
+      - name: Load the offline school adapter catalog used by the Android release
+        env:
+          WAREHOUSE: https://github.com/XingHeYuZhuan/shiguang_warehouse.git
+          INDEX_SHA: f1ac21824bd64a0375449b4ef59039ac434823fb
+          ADAPTERS_SHA: 6f1c8a625da701df764d99cac2482b3f580e062c
+        run: |
+          git init -q "$RUNNER_TEMP/schedule-index"
+          git -C "$RUNNER_TEMP/schedule-index" fetch --depth 1 "$WAREHOUSE" "$INDEX_SHA"
+          git -C "$RUNNER_TEMP/schedule-index" show FETCH_HEAD:school_index.pb > shared/assets/offline_repo/index/school_index.pb
+          git init -q "$RUNNER_TEMP/schedule-adapters"
+          git -C "$RUNNER_TEMP/schedule-adapters" fetch --depth 1 "$WAREHOUSE" "$ADAPTERS_SHA"
+          git -C "$RUNNER_TEMP/schedule-adapters" archive FETCH_HEAD resources | tar -x -C shared/assets/offline_repo/schools
+          find shared/assets/offline_repo/schools/resources -name adapters.yaml -delete
+
+      - name: Build iPhone Simulator app and WidgetKit extension
+        run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/schedule-simulator" \
+            -resultBundlePath "$RUNNER_TEMP/schedule-simulator.xcresult" \
+            CODE_SIGNING_ALLOWED=NO build
+          products="$RUNNER_TEMP/schedule-simulator/Build/Products/Debug-iphonesimulator"
+          test -d "$products/shiguangschedule.app/PlugIns/ShiguangWidgets.appex"
+          mkdir -p "$RUNNER_TEMP/schedule-outputs"
+          ditto -c -k --keepParent "$products/shiguangschedule.app" \
+            "$RUNNER_TEMP/schedule-outputs/schedule-iphonesimulator.zip"
+
+      - name: Run common and iOS Kotlin tests on the simulator
+        run: bash gradlew :shared:iosSimulatorArm64Test --no-parallel --max-workers=2 --console=plain
+
+      - name: Run Swift widget snapshot and timeline tests
+        run: |
+          swiftc iosApp/ShiguangWidgets/WidgetData.swift iosApp/Tests/WidgetSnapshotTests.swift \
+            -o "$RUNNER_TEMP/widget-snapshot-tests"
+          "$RUNNER_TEMP/widget-snapshot-tests"
+
+      - name: Launch the simulator app
+        run: |
+          device="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; ds=json.load(sys.stdin)["devices"]; print(next(d["udid"] for key, devs in ds.items() if "iOS-" in key for d in devs if d["name"].startswith("iPhone")))')"
+          xcrun simctl boot "$device" || xcrun simctl list devices booted | grep -F "$device"
+          xcrun simctl bootstatus "$device" -b
+          app="$RUNNER_TEMP/schedule-simulator/Build/Products/Debug-iphonesimulator/shiguangschedule.app"
+          xcrun simctl install "$device" "$app"
+          launch="$(xcrun simctl launch "$device" com.mkinnqijn.shiguangschedule)"
+          echo "$launch"
+          pid="$(awk -F ': ' '$1 == "com.mkinnqijn.shiguangschedule" { print $2 }' <<< "$launch")"
+          test "$pid" -gt 0
+          sleep 8
+          kill -0 "$pid"
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/schedule-outputs/simulator-launch.png"
+
+      - name: Build device app and WidgetKit extension
+        run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/schedule-device" \
+            -resultBundlePath "$RUNNER_TEMP/schedule-device.xcresult" \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package full and free-sideload device outputs
+        run: |
+          bash iosApp/scripts/package-device.sh \
+            "$RUNNER_TEMP/schedule-device/Build/Products/Release-iphoneos/shiguangschedule.app" \
+            "$RUNNER_TEMP/schedule-outputs"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-builds
+          path: ${{ runner.temp }}/schedule-outputs/
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-build-and-test-reports
+          path: |
+            ${{ runner.temp }}/schedule-simulator.xcresult/
+            ${{ runner.temp }}/schedule-device.xcresult/
+            shared/build/test-results/iosSimulatorArm64Test/
+            shared/build/reports/tests/iosSimulatorArm64Test/
+          if-no-files-found: ignore
+
+  android-regression:
+    needs: apple
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK required by this branch
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+
+      - name: Run shared and Android tests and assemble Debug
+        run: |
+          bash gradlew :shared:testAndroidHostTest :androidApp:testDebugUnitTest :androidApp:assembleDebug \
+            --no-parallel --max-workers=2 --console=plain
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-regression-test-reports
+          path: |
+            shared/build/test-results/testAndroidHostTest/
+            androidApp/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore

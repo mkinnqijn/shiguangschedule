@@ -1,33 +1,22 @@
 package com.xingheyuzhuan.shiguangschedule.ui.components
 
+import com.xingheyuzhuan.shiguangschedule.tool.currentViewController
+import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSURL
 import platform.UIKit.UIActivityViewController
-import platform.UIKit.UIApplication
-import platform.UIKit.UIWindowScene
 
 actual val isShareDialogSupported: Boolean = true
 
+@OptIn(ExperimentalForeignApi::class)
 actual fun platformShareFile(filePath: String, mimeType: String) {
-    val fileUrl = NSURL.fileURLWithPath(filePath)
-    val activityItems = listOf(fileUrl)
-
+    val presenter = currentViewController() ?: return
     val activityViewController = UIActivityViewController(
-        activityItems = activityItems,
+        activityItems = listOf(NSURL.fileURLWithPath(filePath)),
         applicationActivities = null
     )
-
-    // 获取当前处于激活状态的 UIViewController 来弹出分享面板
-    val windowScene = UIApplication.sharedApplication.connectedScenes
-        .firstOrNull { it is UIWindowScene } as? UIWindowScene
-    val rootViewController = windowScene?.windows
-        .orEmpty()
-        .map { it as? platform.UIKit.UIWindow }
-        .firstOrNull { it?.isKeyWindow() == true }
-        ?.rootViewController
-
-    rootViewController?.presentViewController(
-        activityViewController,
-        animated = true,
-        completion = null
-    )
+    activityViewController.popoverPresentationController?.apply {
+        sourceView = presenter.view
+        presenter.view?.bounds?.let { sourceRect = it }
+    }
+    presenter.presentViewController(activityViewController, animated = true, completion = null)
 }
