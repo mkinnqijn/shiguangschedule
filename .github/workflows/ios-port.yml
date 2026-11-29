@@ -147,6 +147,16 @@ jobs:
           packages: 'platforms;android-37.0 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: 'false'
 
+      - name: Create the runner's disposable Android debug keystore
+        run: |
+          android_user_dir="${ANDROID_USER_HOME:-$HOME/.android}"
+          mkdir -p "$android_user_dir"
+          if [ ! -f "$android_user_dir/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$android_user_dir/debug.keystore" \
+              -storetype JKS -storepass android -keypass android -alias androiddebugkey \
+              -dname 'CN=Android Debug,O=Android,C=US' -keyalg RSA -keysize 2048 -validity 365
+          fi
+
       - name: Run shared and Android tests and assemble Debug
         run: |
           bash gradlew :shared:testAndroidHostTest :androidApp:testDebugUnitTest :androidApp:assembleDebug \
