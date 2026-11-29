@@ -1,12 +1,24 @@
 package com.xingheyuzhuan.shiguangschedule.tool
 
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ULongVar
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
 import okio.Buffer
+import platform.zlib.Z_DEFAULT_COMPRESSION
+import platform.zlib.Z_OK
+import platform.zlib.compress2
 
 /**
  * iOS Zip writer used by local backup export.
  *
- * Kotlin/Native does not provide java.util.zip, so this writes a standards-compliant
- * ZIP archive with stored entries. Okio's ZipFileSystem can read it back on import.
+ * The ZIP headers stay compatible with the shared Okio reader. zlib supplies
+ * DEFLATE payloads for compressible entries.
  */
 actual object ZipUtils {
     actual fun createZip(entries: Map<String, ByteArray>): ByteArray {
@@ -20,33 +32,34 @@ actual object ZipUtils {
 
             val offset = output.size
             val crc32 = crc32(bytes)
-            val size = bytes.size.toLong()
-            require(size <= UInt.MAX_VALUE.toLong()) { "ZIP entry is too large: $fileName" }
+            val compressed = deflate(bytes)
+            val payload = compressed ?: bytes
+            val method = if (compressed == null) STORE_METHOD else DEFLATE_METHOD
 
             output.writeIntLe(LOCAL_FILE_HEADER_SIGNATURE)
             output.writeShortLe(VERSION_NEEDED)
             output.writeShortLe(GENERAL_PURPOSE_UTF8_FLAG)
-            output.writeShortLe(STORE_METHOD)
+            output.writeShortLe(method)
             output.writeShortLe(DEFAULT_DOS_TIME)
             output.writeShortLe(DEFAULT_DOS_DATE)
             output.writeIntLe(crc32.toInt())
-            output.writeIntLe(size.toInt())
-            output.writeIntLe(size.toInt())
+            output.writeIntLe(payload.size)
+            output.writeIntLe(bytes.size)
             output.writeShortLe(nameBytes.size)
             output.writeShortLe(0)
             output.write(nameBytes)
-            output.write(bytes)
+            output.write(payload)
 
             centralDirectory.writeIntLe(CENTRAL_DIRECTORY_HEADER_SIGNATURE)
             centralDirectory.writeShortLe(VERSION_MADE_BY)
             centralDirectory.writeShortLe(VERSION_NEEDED)
             centralDirectory.writeShortLe(GENERAL_PURPOSE_UTF8_FLAG)
-            centralDirectory.writeShortLe(STORE_METHOD)
+            centralDirectory.writeShortLe(method)
             centralDirectory.writeShortLe(DEFAULT_DOS_TIME)
             centralDirectory.writeShortLe(DEFAULT_DOS_DATE)
             centralDirectory.writeIntLe(crc32.toInt())
-            centralDirectory.writeIntLe(size.toInt())
-            centralDirectory.writeIntLe(size.toInt())
+            centralDirectory.writeIntLe(payload.size)
+            centralDirectory.writeIntLe(bytes.size)
             centralDirectory.writeShortLe(nameBytes.size)
             centralDirectory.writeShortLe(0)
             centralDirectory.writeShortLe(0)
@@ -84,6 +97,7 @@ private const val VERSION_NEEDED = 20
 private const val VERSION_MADE_BY = 20
 private const val GENERAL_PURPOSE_UTF8_FLAG = 0x0800
 private const val STORE_METHOD = 0
+private const val DEFLATE_METHOD = 8
 private const val DEFAULT_DOS_TIME = 0
 private const val DEFAULT_DOS_DATE = 0x0021
 private const val CRC32_POLYNOMIAL = 0xedb88320u
@@ -101,4 +115,26 @@ private fun crc32(bytes: ByteArray): UInt {
         }
     }
     return crc xor 0xffffffffu
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun deflate(bytes: ByteArray): ByteArray? {
+    if (bytes.size < 16) return null
+    val output = ByteArray(bytes.size)
+    return memScoped {
+        val length = alloc<ULongVar>().apply { value = output.size.toULong() }
+        val result = output.usePinned { target ->
+            bytes.usePinned { source ->
+                compress2(
+                    target.addressOf(0).reinterpret(), length.ptr,
+                    source.addressOf(0).reinterpret(), bytes.size.toULong(),
+                    Z_DEFAULT_COMPRESSION
+                )
+            }
+        }
+        // compress2 uses a two-byte zlib header and four-byte Adler-32 trailer.
+        // ZIP has its own headers and CRC-32 and expects the raw DEFLATE stream.
+        val size = length.value.toInt()
+        if (result == Z_OK && size > 6) output.copyOfRange(2, size - 4) else null
+    }
 }
