@@ -192,6 +192,9 @@ class TimeScheduleRepository(
         return timeTableDao.observeTimeTableById(timeTableId)
     }
 
+    internal suspend fun getTimeTableOnce(timeTableId: String): TimeTable? =
+        timeTableDao.getTimeTableById(timeTableId)
+
     fun getTimeSlotsByTimeTableId(timeTableId: String): Flow<List<TimeSlot>> {
         return timeSlotDao.getTimeSlotsByTimeTableId(timeTableId)
     }

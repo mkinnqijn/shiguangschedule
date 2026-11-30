@@ -58,7 +58,7 @@ import com.xingheyuzhuan.shiguangschedule.ui.today.TodayScheduleScreen
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
-fun App() {
+fun App(showPersonalizedTransfer: Boolean = false) {
     val viewModel: SettingsViewModel = koinViewModel()
     val state by viewModel.uiState.collectAsState()
 
@@ -70,7 +70,7 @@ fun App() {
                     StartScreen.TODAY_SCHEDULE -> Destination.TodaySchedule
                 }
             }
-            AppNavigation(startDestination = startDest)
+            AppNavigation(startDestination = startDest, showPersonalizedTransfer = showPersonalizedTransfer)
         }
     } else {
         Surface(modifier = Modifier.fillMaxSize()) {}
@@ -78,7 +78,7 @@ fun App() {
 }
 
 @Composable
-fun AppNavigation(startDestination: Destination) {
+fun AppNavigation(startDestination: Destination, showPersonalizedTransfer: Boolean = false) {
     val mainScreenViewModelStoreOwner = LocalViewModelStoreOwner.current
         ?: error("Main screen ViewModelStoreOwner is unavailable")
     val backStack = rememberNavBackStack(
@@ -156,7 +156,8 @@ fun AppNavigation(startDestination: Destination) {
                         onNavigate = onNavigate,
                         onBack = onBack,
                         mainScreenViewModelStoreOwner = mainScreenViewModelStoreOwner,
-                        onNavHideFractionChanged = { navHideFraction = it }
+                        onNavHideFractionChanged = { navHideFraction = it },
+                        showPersonalizedTransfer = showPersonalizedTransfer
                     )
                 }
             }
@@ -170,7 +171,8 @@ fun ScreenContent(
     onNavigate: (Destination) -> Unit,
     onBack: () -> Unit,
     mainScreenViewModelStoreOwner: ViewModelStoreOwner,
-    onNavHideFractionChanged: (Float) -> Unit
+    onNavHideFractionChanged: (Float) -> Unit,
+    showPersonalizedTransfer: Boolean = false
 ) {
     when (targetDest) {
         Destination.CourseSchedule -> WeeklyScheduleScreen(
@@ -191,7 +193,9 @@ fun ScreenContent(
         )
         Destination.ManageCourseTables -> ManageCourseTablesScreen(onBack)
         Destination.SchoolSelectionListScreen -> SchoolSelectionListScreen(onNavigate, onBack)
-        Destination.CourseTableConversion -> CourseTableConversionScreen(onNavigate, onBack)
+        Destination.CourseTableConversion -> CourseTableConversionScreen(
+            onNavigate, onBack, showPersonalizedTransfer = showPersonalizedTransfer
+        )
         Destination.NotificationSettings -> NotificationSettingsScreen(onBack)
         Destination.HolidayDateSettings -> HolidayDateSettingsScreen(onBack)
         Destination.MoreOptions -> MoreOptionsScreen(onNavigate, onBack)
